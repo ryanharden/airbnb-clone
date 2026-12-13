@@ -1,6 +1,6 @@
 const express = require("express");
 const sequelize = require("sequelize");
-const { Spot, Review, User, SpotImage, Booking } = require("../../db/models");
+const { Spot, Review, User, SpotImage, Booking, sequelize: database } = require("../../db/models");
 const router = express.Router();
 const { requireAuth } = require("../../utils/auth");
 const { check } = require("express-validator");
@@ -375,22 +375,26 @@ const requireSpotOwner = async (req, res, next) => {
 router.post("/:spotId/images", requireAuth, requireSpotOwner, photoUpload("images", MAX_SPOT_IMAGES), async (req, res) => {
     const { spotId } = req.params;
 
-    const currentImages = await SpotImage.count({ where: { spotId } });
-    if (req.files.length && currentImages + req.files.length > MAX_SPOT_IMAGES) {
-        throw badUpload(`A spot can have a max of ${MAX_SPOT_IMAGES} images`);
-    }
+    const newSpotImages = await database.transaction(async (transaction) => {
+        // Locks the spot, so two uploads at once can't both take the last place
+        await Spot.findByPk(spotId, { lock: true, transaction });
 
-    const awsUploadedFiles = await multiplePublicFileUpload(req.files);
-    const newSpotImages = [];
-    for (let i = 0; i < awsUploadedFiles.length; i++) {
-        const awsFile = awsUploadedFiles[i];
-        const newImage = await SpotImage.create({
-            spotId: Number(spotId),
-            url: awsFile,
-            preview: i === 0 // Set preview to true only for the first image
-        });
-        newSpotImages.push(newImage);
-    }
+        const currentImages = await SpotImage.count({ where: { spotId }, transaction });
+        if (req.files.length && currentImages + req.files.length > MAX_SPOT_IMAGES) {
+            throw badUpload(`A spot can have a max of ${MAX_SPOT_IMAGES} images`);
+        }
+
+        const awsUploadedFiles = await multiplePublicFileUpload(req.files);
+        const images = [];
+        for (let i = 0; i < awsUploadedFiles.length; i++) {
+            images.push(await SpotImage.create({
+                spotId: Number(spotId),
+                url: awsUploadedFiles[i],
+                preview: i === 0 // Set preview to true only for the first image
+            }, { transaction }));
+        }
+        return images;
+    });
     return res.json(newSpotImages);
 });
 

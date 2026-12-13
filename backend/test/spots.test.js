@@ -98,6 +98,18 @@ test("a listing never gets more than five photos in total", async () => {
     assert.equal(await db.SpotImage.count(), 4);
 });
 
+test("if one photo can't be saved, none are", async () => {
+    const create = db.SpotImage.create.bind(db.SpotImage);
+    let calls = 0;
+    const broken = mock.method(db.SpotImage, "create", async (...args) => {
+        if (++calls === 2) throw new Error("database down");
+        return create(...args);
+    });
+    const res = await addPhotos(owner, photos(2)).finally(() => broken.mock.restore());
+    assert.equal(res.status, 500);
+    assert.equal(await db.SpotImage.count(), 0);
+});
+
 test("a new listing always belongs to the signed-in user", async () => {
     const res = await visitor.request("POST", "/api/spots", spotData({
         ownerId: owner.user.id, id: 4242, createdAt: "2001-01-01"
@@ -107,7 +119,8 @@ test("a new listing always belongs to the signed-in user", async () => {
     assert.notEqual(res.body.id, 4242);
     assert.ok(!res.body.createdAt.startsWith("2001"));
     const saved = await db.Spot.findByPk(res.body.id);
-    for (const [field, value] of Object.entries(spotData())) assert.equal(saved[field], value, field);
+    // As text: Postgres returns decimals as strings, SQLite as numbers
+    for (const [field, value] of Object.entries(spotData())) assert.equal(String(saved[field]), String(value), field);
 });
 
 test("my listings: own listings only, with preview photo and rating", async () => {
