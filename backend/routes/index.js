@@ -27,16 +27,14 @@ if (process.env.NODE_ENV === 'production') {
   });
 }
 
-// Add a XSRF-TOKEN cookie in development
-if (process.env.NODE_ENV !== 'production') {
-  router.get('/api/csrf/restore', (req, res) => {
-    const csrfToken = req.csrfToken();
-    res.cookie('XSRF-TOKEN', csrfToken);
-    // return res.json({});
-    return res.status(200).json({
-      'XSRF-Token': csrfToken
-    });
+// Sets the XSRF-TOKEN cookie. Needed in production too: on Vercel the CDN, not
+// Express, serves index.html, so the cookie can't be set with the page.
+router.get('/api/csrf/restore', (req, res) => {
+  const csrfToken = req.csrfToken();
+  res.cookie('XSRF-TOKEN', csrfToken);
+  return res.status(200).json({
+    'XSRF-Token': csrfToken
   });
-}
+});
 
 module.exports = router;

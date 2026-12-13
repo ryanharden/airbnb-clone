@@ -1,4 +1,5 @@
 const config = require('./index');
+const pg = require('pg');
 
 module.exports = {
   development: {
@@ -11,6 +12,8 @@ module.exports = {
   production: {
     use_env_variable: 'DATABASE_URL',
     dialect: 'postgres',
+    // sequelize loads pg by name, which Vercel's bundler can't see
+    dialectModule: pg,
     seederStorage: 'sequelize',
     dialectOptions: {
       ssl: {

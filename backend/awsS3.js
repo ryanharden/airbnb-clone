@@ -3,6 +3,7 @@ const AWS = require("aws-sdk");
 const NAME_OF_BUCKET = "nomad-nest";
 
 const multer = require("multer");
+const { put } = require("@vercel/blob");
 
 //  make sure to set environment variables in production for:
 //  AWS_ACCESS_KEY_ID
@@ -18,6 +19,17 @@ const singlePublicFileUpload = async (file) => {
 	const path = require("path");
 	// name of the file in your S3 bucket will be the date in ms plus the extension name
 	const Key = new Date().getTime().toString() + path.extname(originalname);
+
+	// On Vercel, uploads go to the project's Blob store; elsewhere, to S3
+	if (process.env.BLOB_READ_WRITE_TOKEN) {
+		const blob = await put(Key, buffer, {
+			access: "public",
+			contentType: mimetype,
+			addRandomSuffix: true,
+		});
+		return blob.url;
+	}
+
 	const uploadParams = {
 		Bucket: NAME_OF_BUCKET,
 		Key,
