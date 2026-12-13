@@ -98,8 +98,8 @@ const storage = multer.memoryStorage({
 const singleMulterUpload = (nameOfKey) =>
 	multer({ storage: storage }).single(nameOfKey);
 
-// Vercel refuses request bodies over 4.5 MB, so one photo can't be larger
-const MAX_PHOTO_MB = 4;
+// The most a whole request to Vercel can hold
+const MAX_PHOTO_MB = 4.5;
 
 const PHOTO_SIGNATURES = {
 	"image/jpeg": ["ffd8ff"],

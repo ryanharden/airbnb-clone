@@ -80,7 +80,7 @@ test("a file that only claims to be a photo is refused", async () => {
 });
 
 test("a photo over the size limit is refused", async () => {
-    await assertRejected(await addPhotos(owner, photos(1, { bytes: Buffer.concat([PNG, Buffer.alloc(4 * MB)]) })), 400);
+    await assertRejected(await addPhotos(owner, photos(1, { bytes: Buffer.concat([PNG, Buffer.alloc(4.5 * MB)]) })), 400);
 });
 
 test("a request that isn't a file upload is refused", async () => {
@@ -114,15 +114,18 @@ test("my listings: own listings only, with preview photo and rating", async () =
     await db.Spot.create(spotData({ ownerId: visitor.user.id }));
     const unrated = await db.Spot.create(spotData({ ownerId: owner.user.id }));
     await db.SpotImage.create({ spotId: spot.id, url: "https://photos.test/preview.png", preview: true });
-    const scores = (n) => ({ cleanliness: n, communication: n, checkin: n, accuracy: n, location: n, value: n });
-    await db.Review.bulkCreate([5, 4].map((n) => ({ spotId: spot.id, userId: visitor.user.id, review: "ok", ...scores(n) })));
+    // These average 2.5 and 5, so the listing is 3.75
+    await db.Review.bulkCreate([
+        { cleanliness: 5, communication: 4, checkin: 3, accuracy: 2, location: 1, value: 0 },
+        { cleanliness: 5, communication: 5, checkin: 5, accuracy: 5, location: 5, value: 5 }
+    ].map((scores) => ({ spotId: spot.id, userId: visitor.user.id, review: "ok", ...scores })));
 
     const res = await owner.request("GET", "/api/spots/current");
     assert.equal(res.status, 200);
     assert.deepEqual(
         res.body.Spots.map(({ id, previewImage, avgRating }) => ({ id, previewImage, avgRating })),
         [
-            { id: spot.id, previewImage: "https://photos.test/preview.png", avgRating: 4.5 },
+            { id: spot.id, previewImage: "https://photos.test/preview.png", avgRating: 3.75 },
             { id: unrated.id, previewImage: "no preview image found", avgRating: 0 }
         ]
     );
