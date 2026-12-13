@@ -5,6 +5,7 @@ import { getSpotsFilterThunk } from "../../store/spots";
 import { useJsApiLoader } from '@react-google-maps/api';
 import { useNavigate } from "react-router-dom";
 import { Wrapper } from "@googlemaps/react-wrapper";
+import ListingSearchBar from "./ListingSearchBar";
 
 import PlacesAutocomplete, {
     geocodeByAddress,
@@ -95,4 +96,5 @@ const SearchBar = () => {
     );
 };
 
-export default SearchBar;
+// Without a Google Maps key, search the cities and states that have nests
+export default process.env.REACT_APP_MAPS_API_KEY ? SearchBar : ListingSearchBar;

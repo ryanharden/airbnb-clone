@@ -3,3 +3,7 @@ node_modules
 build
 .DS_Store
 *.db
+
+.vercel
+.env*.local
+.env*
