@@ -18,7 +18,7 @@
     <a href="https://github.com/ryanharden/airbnb-clone"><strong>Explore the docs »</strong></a>
     <br />
     <br />
-    <a href="https://mybnb-4byf.onrender.com">View Demo</a>
+    <a href="https://nomad-nest-ten.vercel.app">View Demo</a>
     ·
     <a href="https://github.com/ryanharden/airbnb-clone/issues">Report Bug</a>
     ·
