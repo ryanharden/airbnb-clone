@@ -97,8 +97,59 @@ const storage = multer.memoryStorage({
 
 const singleMulterUpload = (nameOfKey) =>
 	multer({ storage: storage }).single(nameOfKey);
-const multipleMulterUpload = (nameOfKey) =>
-	multer({ storage: storage }).array(nameOfKey);
+
+// The most a whole request to Vercel can hold
+const MAX_PHOTO_MB = 4.5;
+
+const PHOTO_SIGNATURES = {
+	"image/jpeg": ["ffd8ff"],
+	"image/jpg": ["ffd8ff"],
+	"image/png": ["89504e470d0a1a0a"],
+	"image/gif": ["474946383761", "474946383961"],
+};
+
+const badUpload = (message) =>
+	Object.assign(new Error(message), {
+		status: 400,
+		title: "Bad request.",
+		errors: [message],
+	});
+
+// The browser names the file's type; its first bytes show what it really is
+const isPhoto = ({ mimetype, buffer }) =>
+	PHOTO_SIGNATURES[mimetype].some((signature) =>
+		buffer.toString("hex", 0, 8).startsWith(signature)
+	);
+
+// Reads up to maxCount photos into req.files; anything else is a 400
+const photoUpload = (nameOfKey, maxCount) => {
+	const readFiles = multer({
+		storage,
+		limits: { fileSize: MAX_PHOTO_MB * 1024 * 1024, files: maxCount },
+		fileFilter: (_req, file, callback) =>
+			Object.hasOwn(PHOTO_SIGNATURES, file.mimetype)
+				? callback(null, true)
+				: callback(badUpload("Photos must be JPEG, PNG or GIF files")),
+	}).array(nameOfKey);
+
+	return (req, res, next) =>
+		readFiles(req, res, (err) => {
+			if (err?.code === "LIMIT_FILE_SIZE") {
+				return next(badUpload(`Each photo must be ${MAX_PHOTO_MB} MB or smaller`));
+			}
+			if (err?.code === "LIMIT_FILE_COUNT") {
+				return next(badUpload(`A spot can have a max of ${maxCount} images`));
+			}
+			// multer leaves req.files unset when the request isn't a file upload
+			if (err || !req.files) {
+				return next(err?.status ? err : badUpload("The photos couldn't be read"));
+			}
+			if (!req.files.every(isPhoto)) {
+				return next(badUpload("Photos must be JPEG, PNG or GIF files"));
+			}
+			return next();
+		});
+};
 
 module.exports = {
 	s3,
@@ -108,5 +159,6 @@ module.exports = {
 	multiplePrivateFileUpload,
 	retrievePrivateFile,
 	singleMulterUpload,
-	multipleMulterUpload,
+	photoUpload,
+	badUpload,
 };

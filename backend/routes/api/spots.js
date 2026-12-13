@@ -1,6 +1,6 @@
 const express = require("express");
 const sequelize = require("sequelize");
-const { Spot, Review, User, SpotImage, Booking } = require("../../db/models");
+const { Spot, Review, User, SpotImage, Booking, sequelize: database } = require("../../db/models");
 const router = express.Router();
 const { requireAuth } = require("../../utils/auth");
 const { check } = require("express-validator");
@@ -9,7 +9,8 @@ const { Op } = require("sequelize");
 const { response } = require("express");
 const e = require("express");
 const {
-    multipleMulterUpload,
+    photoUpload,
+    badUpload,
     multiplePublicFileUpload,
 } = require("../../awsS3");
 
@@ -336,29 +337,64 @@ router.get("/search", async (req, res) => {
 
 // Create a spot
 router.post("/", validateSpot, requireAuth, async (req, res) => {
-    const ownerId = req.user.id;
+    const { address, city, state, country, lat, lng, name, description, price, category, guests, bedrooms, beds, bathrooms, wifi, parking, kitchen, pets, washer, dryer } = req.body;
 
-    const newSpot = await Spot.create({ ownerId, ...req.body });
+    const newSpot = await Spot.create({
+        ownerId: req.user.id,
+        address, city, state, country, lat, lng, name, description, price, category, guests, bedrooms, beds, bathrooms, wifi, parking, kitchen, pets, washer, dryer
+    });
 
     return res.json(newSpot)
 });
 
 // Add an image to a Spot with aws
 
-router.post("/:spotId/images", requireAuth, multipleMulterUpload("images"), async (req, res) => {
+const MAX_SPOT_IMAGES = 5;
+
+const requireSpotOwner = async (req, res, next) => {
+    const spot = await Spot.findByPk(req.params.spotId);
+
+    if (!spot) {
+        res.status(404);
+        return res.json({
+            "message": "Spot couldn't be found",
+            "statusCode": 404
+        })
+    }
+    if (spot.ownerId !== req.user.id) {
+        res.status(403);
+        return res.json({
+            "message": "Spot does not belong to you",
+            "statusCode": 403
+        })
+    }
+    return next();
+};
+
+// The owner check comes first, so nobody else's files are ever read
+router.post("/:spotId/images", requireAuth, requireSpotOwner, photoUpload("images", MAX_SPOT_IMAGES), async (req, res) => {
     const { spotId } = req.params;
 
-    const awsUploadedFiles = await multiplePublicFileUpload(req.files);
-    const newSpotImages = [];
-    for (let i = 0; i < awsUploadedFiles.length; i++) {
-        const awsFile = awsUploadedFiles[i];
-        const newImage = await SpotImage.create({
-            spotId: Number(spotId),
-            url: awsFile,
-            preview: i === 0 // Set preview to true only for the first image
-        });
-        newSpotImages.push(newImage);
-    }
+    const newSpotImages = await database.transaction(async (transaction) => {
+        // Locks the spot, so two uploads at once can't both take the last place
+        await Spot.findByPk(spotId, { lock: true, transaction });
+
+        const currentImages = await SpotImage.count({ where: { spotId }, transaction });
+        if (req.files.length && currentImages + req.files.length > MAX_SPOT_IMAGES) {
+            throw badUpload(`A spot can have a max of ${MAX_SPOT_IMAGES} images`);
+        }
+
+        const awsUploadedFiles = await multiplePublicFileUpload(req.files);
+        const images = [];
+        for (let i = 0; i < awsUploadedFiles.length; i++) {
+            images.push(await SpotImage.create({
+                spotId: Number(spotId),
+                url: awsUploadedFiles[i],
+                preview: i === 0 // Set preview to true only for the first image
+            }, { transaction }));
+        }
+        return images;
+    });
     return res.json(newSpotImages);
 });
 
@@ -372,53 +408,27 @@ router.get("/current", requireAuth, async (req, res) => {
         include: { model: SpotImage }
     });
 
-    let spotList = [];
-
-    spots.forEach(spot => {
-        spotList.push(spot.toJSON())
+    const reviews = await Review.findAll({
+        where: { spotId: spots.map((spot) => spot.id) }
     });
 
-    let allSpots = [];
+    const Spots = spots.map((spot) => {
+        const { SpotImages, ...details } = spot.toJSON();
+        const preview = SpotImages.find((image) => image.preview);
+        const ratings = reviews
+            .filter((review) => review.spotId === spot.id)
+            .map((review) => (
+                review.cleanliness + review.accuracy + review.communication + review.location + review.checkin + review.value
+            ) / 6);
 
-    spotList.forEach(async (spot) => {
-        spot.SpotImages.forEach(image => {
-            // console.log(image.preview)
-            if (image.preview === true) {
-                spot.previewImage = image.url
-            }
-        })
-        if (!spot.previewImage) {
-            spot.previewImage = "no preview image found"
-        }
-        delete spot.SpotImages
-
-        const reviews = await Review.findAll({
-            where: {
-                spotId: spot.id
-            },
-            attributes: ["stars"]
-        });
-
-        let stars = 0;
-        reviews.forEach(review => {
-            stars += review.stars
-        });
-
-        const avgStars = stars / reviews.length;
-
-        if (!avgStars) {
-            spot.avgRating = 0.00
-        } else {
-            spot.avgRating = avgStars;
+        return {
+            ...details,
+            previewImage: preview ? preview.url : "no preview image found",
+            avgRating: ratings.length ? ratings.reduce((sum, rating) => sum + rating, 0) / ratings.length : 0
         };
-
-        allSpots.push(spot);
-        if (spot === spotList[spotList.length - 1]) {
-            return res.json({
-                Spots: allSpots
-            });
-        }
     });
+
+    return res.json({ Spots });
 });
 
 // Get details for a Spot by id
