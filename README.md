@@ -9,9 +9,9 @@ A full-stack vacation rental app: browse stays by category or on a map, book dat
 ## Features
 
 - **Browse and search:** listings by category (Beach, Cabin, Camping and more) and a destination search.
-- **Map view:** every listing as a price pin on an interactive map (Leaflet with OpenStreetMap tiles).
+- **Map view:** listings as price pins on an interactive map (Leaflet with OpenStreetMap tiles).
 - **Listing pages:** photo gallery, amenities, host details, rating breakdown and reviews.
-- **Bookings:** a date-range calendar with a price summary; dates that overlap an existing booking are refused on the page and by the server. A Trips page lets you change or cancel bookings.
+- **Bookings:** pick dates on a calendar and see the price summary before you reserve. A Trips page lets you change or cancel bookings.
 - **Reviews:** create, edit and delete reviews with star ratings.
 - **Hosting:** create, edit and delete your own listings, and upload up to five photos each.
 - **Accounts:** sign up, log in and a one-click demo user. Sessions use a JWT in an HTTP-only cookie, with CSRF protection.
@@ -34,8 +34,8 @@ A full-stack vacation rental app: browse stays by category or on a map, book dat
 
 ## How it's built
 
-- **REST API** at `/api` for users, session, listings, listing photos, reviews and bookings. The request and response shapes are documented in [backend/README.md](backend/README.md).
-- **Ownership checks on the server:** only a listing's owner can edit it, delete it or add photos, and the owner comes from the session, never from the request body. [backend/test/spots.test.js](backend/test/spots.test.js) covers these paths, including rejected file types and the five-photo limit.
+- **REST API** at `/api` for users, session, listings, listing photos, reviews and bookings. [backend/README.md](backend/README.md) holds the original API design; some routes changed during the build, so the code in [backend/routes/api](backend/routes/api) is the reference.
+- **Ownership checks on the server:** only a listing's owner can edit it, delete it or add photos, and the owner comes from the session, never from the request body. [backend/test/spots.test.js](backend/test/spots.test.js) covers listing creation and photo uploads: owner-only access, rejected file types, the size limit and the five-photo limit.
 - **One codebase, one deploy:** Vercel serves the React build and runs the Express app as a serverless function from [api/index.js](api/index.js).
 
 ## Run it locally
@@ -60,13 +60,13 @@ npm install
 npm start
 ```
 
-The seed adds the demo user and 28 sample listings with photos and reviews.
+The seed adds the demo user and 28 sample listings with photos and reviews. Everything works locally except photo uploads, which need a `BLOB_READ_WRITE_TOKEN` from a Vercel Blob store (the example settings file lists it).
 
 ## Tests
 
 ```sh
-cd backend
-npm test
+cd backend && npm test                       # API tests
+cd ../frontend && CI=true npm test            # component tests
 ```
 
 ## Author
