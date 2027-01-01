@@ -50,8 +50,8 @@ cd airbnb-clone
 cd backend
 npm install
 cp .env.example .env          # then set JWT_SECRET to any long random string
-npx dotenv sequelize db:migrate
-npx dotenv sequelize db:seed:all
+NODE_ENV=development npx dotenv sequelize db:migrate    # local SQLite file, never Postgres
+NODE_ENV=development npx dotenv sequelize db:seed:all
 npm start
 
 # Frontend (http://localhost:3000, proxies /api to the backend), in a second terminal
@@ -60,13 +60,13 @@ npm install
 npm start
 ```
 
-The seed adds the demo user and 28 sample listings with photos and reviews. Everything works locally except photo uploads, which need a `BLOB_READ_WRITE_TOKEN` from a Vercel Blob store (the example settings file lists it).
+The seed adds the demo user and 28 sample listings with photos and reviews. Everything works locally except photo uploads, which need a `BLOB_READ_WRITE_TOKEN` from a Vercel Blob store (the example settings file lists it). Without it the backend tries the original S3 bucket, which needs AWS keys, so create local listings without photos.
 
 ## Tests
 
 ```sh
 cd backend && npm test                       # API tests
-cd ../frontend && CI=true npm test            # component tests
+cd ../frontend && CI=true npm test            # frontend unit tests
 ```
 
 ## Author
