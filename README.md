@@ -40,7 +40,7 @@ A full-stack vacation rental app: browse stays by category or on a map, book dat
 
 ## Run it locally
 
-You need Node 24, the version the project pins. The tests fail on Node 26, which removed `SlowBuffer`, an API an older dependency still uses.
+You need Node 24, the version the project pins. Newer Node removed `SlowBuffer`, an API an older dependency still uses, so the tests fail there (seen on Node 26).
 
 ```sh
 git clone https://github.com/ryanharden/airbnb-clone.git
